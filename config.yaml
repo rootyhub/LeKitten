@@ -104,8 +104,10 @@ sim:
     gripper.pos:       {sign: 1, offset_rad: 0.0}
 
 real:
-  arm_port: null        # e.g. /dev/tty.usbmodemXXXX, found on the home Mac
+  arm_port: /dev/tty.usbmodem5B910297071      # follower (found with the unplug test)
   arm_id: lekitten_follower
+  leader_port: /dev/tty.usbmodem5B901497271   # leader
+  leader_id: lekitten_leader
   relay_port: null      # LCUS-1 USB relay; auto-detected if null
   camera_index: null    # OpenCV index of the overhead webcam (lerobot-find-cameras opencv)
   camera_rotation_deg: 0   # 90/180/270 if the camera ends up mounted turned

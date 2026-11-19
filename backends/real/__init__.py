@@ -25,7 +25,8 @@ class NoCatsYet(CatSource):
 def make_real_backend(cfg: dict, dry_run: bool = False) -> Backend:
     r, cam = cfg["real"], cfg["shared"]["camera"]
     arm = RealArm(cfg, dry_run=dry_run)
-    laser = RelayLaser(r.get("relay_port"), dry_run=dry_run, arm_port=r.get("arm_port"))
+    laser = RelayLaser(r.get("relay_port"), dry_run=dry_run, arm_port=r.get("arm_port"),
+                       exclude=(r.get("leader_port"),))
     camera = WebcamCamera(r.get("camera_index"), fps=cam["fps"],
                           rotation_deg=r.get("camera_rotation_deg", 0), dry_run=dry_run)
 
