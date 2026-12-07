@@ -37,6 +37,20 @@ shared:
     max_session_s: 300            # hard stop
     end_hold_s: 1                 # end of session: the dot stops where it is, holds this long, then off
 
+  table_guard:                  # keep the arm off the desk it stands on (lekitten/table_guard.py)
+    enabled: true
+    obstacle: desk              # the room obstacle the arm stands on
+    clearance_m: 0.015          # no moving part lower than this above the desk top, while over the desk
+    edge_pad_m: 0.01            # treat the desk as this much bigger, for model error
+
+  teleop:                       # recording by teleop (python -m lekitten.teleop)
+    fps: 25                     # the overhead camera's top rate at 640x480
+    episode_s: 45               # an episode ends by itself after this long (or press End)
+    align_near_deg: 25          # hold the leader roughly in the reset pose (every joint within this) and the follower comes to match it
+    align_tolerance_deg: 5      # Start unlocks once the follower has caught up with the leader to within this
+    max_joint_speed_deg_s: 180  # follower speed cap while copying the leader
+    reset_speed_deg_s: 45       # follower speed when gliding back to the reset pose by itself
+
   play:
     session_s: 180
     dot_speed_m_s: 0.6
@@ -108,9 +122,41 @@ real:
   arm_id: lekitten_follower
   leader_port: /dev/tty.usbmodem5B901497271   # leader
   leader_id: lekitten_leader
+  gripper_max_closed: 100.0  # The gripper is LOCKED: the laser is mounted on the moving jaw, so it must never open. 2026-11-29 the
+                             # gripper motor's own limits (and range_min/max in the calibration file) were set to raw 2013-2015,
+                             # the jaw's position then, so the motor refuses to move it. Backup: lekitten_follower.json.before-jaw-lock-2026-11-29
   relay_port: null      # LCUS-1 USB relay; auto-detected if null
   camera_index: null    # OpenCV index of the overhead webcam (lerobot-find-cameras opencv)
   camera_rotation_deg: 0   # 90/180/270 if the camera ends up mounted turned
+  overhead_camera_name: Lemi-V1.1-019696   # "overhead camera". cameras are found by name, never the laptop's own. Full name: two Lemis exist
+  wrist_camera_name: Lemi-V1.1-019699   # "arm camera": the spare Lemi on the gripper (was USB2.0_CAM1)
+  wrist_camera_rotation_deg: 0
+  workspace:                # the arm's surroundings on the orange shelf (lekitten/workspace.py), measured from photos 2026-11-28.
+                            # Metres from the centre of the arm's base: x forward (to the room), y to the arm's left, z up from the shelf top.
+    clearance_m: 0.015      # keep every moving part at least this far from these (unless a box says otherwise).
+                            # The recorder also watches where the arm REALLY is (it sags/overshoots ~1-2 cm past its command)
+                            # and eases it back up if it gets inside. Checked against 3 real table touches, 2026-11-28.
+                            # far: parts more than from_m out from the base keep this much instead. At full reach the 3D model is
+                            # ~2-3 cm optimistic vs the real arm (the error grows with reach, like a lever)
+    boxes:
+      - {name: shelf top,    min: [-0.045, -0.80, -0.30], max: [0.29, 0.80, 0.0], far: {from_m: 0.22, clearance_m: 0.03}}   # back edge 4.5 cm behind; front edge 26.5 cm, +2.5 for the rounded lip and model error
+      - {name: window ledge, min: [-0.25, -0.80, 0.0],    max: [-0.08, 0.80, 0.125]}  # white ledge behind, 12.5 cm tall; its face is behind where the folded arm rests (6.1 cm)
+      - {name: window,       min: [-0.30, -0.80, 0.0],    max: [-0.10, 0.80, 1.20]}   # window / painting behind the arm
+      - {name: camera clip,  min: [0.235, -0.05, -0.08],  max: [0.31, 0.05, 0.01], far: {from_m: 0.22, clearance_m: 0.03}}   # overhead camera clip on the front edge, and the camera below it
+    # laser wire: no limit since 2026-11-28 (extension cable added); power strip moved away too
+  camera_fixed:             # NOT in use (only when camera_auto_adjust is off). A tried 2026-11-29 evening look: visible but
+                            # grey and grainy, so the original auto settings were restored. exposure in 0.1 ms (400 = 40 ms)
+    exposure_time_abs: 400
+    gain: 128
+    gamma: 500
+    brightness: 64
+  camera_auto_adjust:       # change the cameras' own gain/gamma to suit the room's light (between episodes only)
+    enabled: true           # the original setup (restored 2026-11-29): camera's own auto exposure + gain/gamma adjust
+    target_brightness: 110  # average brightness to aim for, 0-255
+    max_blown_pct: 6        # keep at most this much of the picture blown to white (so the laser dot stays red)
+    max_gamma: {wrist: 400, overhead: 400}   # both Lemis (factory 300); higher flattens dark areas into grey blobs
+    night_lift: 0           # 0 = off. +64 made the picture grey and washed out (2026-11-29)
+    exposure: null          # null = the camera's own auto exposure (the original look). 400 = fixed 40 ms shutter
   joint_map:            # checked with 3 known poses on the real arm
     shoulder_pan.pos:  {sign: 1, offset_deg: 0.0}
     shoulder_lift.pos: {sign: 1, offset_deg: 0.0}

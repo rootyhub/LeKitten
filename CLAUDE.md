@@ -31,6 +31,7 @@ Implementations live in backends/sim/ (MuJoCo) and backends/real/ (LeRobot SO-10
 - The beam always points below horizontal by at least the configured angle.
 - The dot is never inside any cat's radius plus a margin, and never inside a no-aim zone (couch, where people sit).
 - Laser defaults to OFF. It turns off when no cat is seen for N seconds, on any error, on exit, and after the max session length.
+- Exception while a person is driving (teleop, LaserGuard supervised=True): the "no cat seen" rule is off, because there is no cat detector yet and the person watching is the cat-safety. Every other rule still applies. When the robot drives itself, cat rules apply in full; the dot may be at or under a cat's paws (catches are allowed), but the beam must never cross a cat's head.
 - Joint speed limits and joint limits inside the calibrated range.
 - Every session ends calmly: the dot stops where it is, holds briefly (end_hold_s), then laser off.
 

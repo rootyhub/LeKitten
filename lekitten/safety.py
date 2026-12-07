@@ -5,7 +5,9 @@ Rules (from CLAUDE.md):
   2. The dot is never inside a cat's radius + cat_margin_m, and the beam never passes through
      or lands in a no-aim zone (couch seating, where people's heads are).
   3. The laser defaults to OFF, and turns off when no cat is seen for no_cat_timeout_s, on any
-     error, on exit, and after max_session_s.
+     error, on exit, and after max_session_s. Exception: while a person is driving (teleop,
+     supervised=True) the "no cat seen" rule is off, because there is no cat detector yet and the
+     person watching is the cat-safety. Every other rule still applies.
   4. Joint targets stay inside the joint limits and joints move no faster than max_joint_speed_deg_s.
   5. Sessions end calmly: the dot stops where it is, holds end_hold_s, then laser off (play.py does
      the ending; the guard enforces the hard stop).
@@ -106,6 +108,7 @@ class LaserGuard:
     no_cat_timeout_s: float
     max_session_s: float
     clock: callable = time.monotonic
+    supervised: bool = False   # a person is driving and watching the cats (teleop)
     _start: float = field(default=None, init=False)
     _last_cat: float = field(default=None, init=False)
 
@@ -142,7 +145,7 @@ class LaserGuard:
             reason = "not needed"
         elif self.session_over:
             reason = "session over"
-        elif not self.cats_recent:
+        elif not self.supervised and not self.cats_recent:
             reason = "no cat seen recently"
         elif verdict is not None and not verdict.ok:
             reason = verdict.reason

@@ -15,6 +15,8 @@ class RealArm(Arm):
         self.arm_id = cfg["real"]["arm_id"]
         self.map = cfg["real"]["joint_map"]
         self.dry_run = dry_run
+        # The arm camera sits between the gripper jaws: never command the gripper more closed than this.
+        self.gripper_max = float(cfg["real"].get("gripper_max_closed", 100.0))
         self.robot = None
         self._dry_state = {j: 0.0 for j in JOINTS}
         self._sends = 0
@@ -45,6 +47,9 @@ class RealArm(Arm):
         return {j: self._from_robot(j, float(obs[j])) for j in JOINTS}
 
     def send_joints(self, joints: dict[str, float]) -> None:
+        joints = dict(joints)
+        if "gripper.pos" in joints:   # every command to the real arm passes here, so this limit can't be skipped
+            joints["gripper.pos"] = min(joints["gripper.pos"], self.gripper_max)
         action = {j: self._to_robot(j, v) for j, v in joints.items()}
         if self.dry_run:
             self._dry_state.update(joints)

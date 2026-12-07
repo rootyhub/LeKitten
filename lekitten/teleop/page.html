@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeKitten Recorder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --bg: #ffffff; --panel: #fafafa; --fg: #0b0d12; --muted: #6b7280; --faint: #9ca3af;
+    --line: #e7e7ea; --seg: #f2f2f4; --accent: #1f3fff; --accent-soft: #eef4ff;
+    --rec: #e5322d; --ok: #16a34a; --warn: #d97706; --laser: #e5322d;
+    --sans: "Geist", Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --r: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  main { max-width: 1280px; margin: 0 auto; padding: 22px clamp(16px, 3vw, 40px) 72px; display: grid; gap: 18px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+  h1 small { font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin-left: 10px; }
+  h2, .label { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  #rig { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  /* segmented control (tabs) */
+  .tabs { display: inline-flex; gap: 2px; margin-left: auto; padding: 3px; background: var(--seg); border-radius: 8px; }
+  .tabs button { background: transparent; border: 0; color: var(--muted); padding: 6px 14px; border-radius: 6px; cursor: pointer; font: 500 14px var(--sans); }
+  .tabs button[aria-selected="true"] { background: #fff; color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.04); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font: 12px var(--mono); padding: 4px 10px; border-radius: 6px; background: var(--seg); color: var(--fg); }
+  .chip.ok::before, .chip.bad::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: var(--ok); }
+  .chip.bad { background: #fff1f0; color: #b42318; }
+  .chip.bad::before { background: var(--rec); }
+  .cams { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .cam { position: relative; background: #0b0d12; border-radius: var(--r); overflow: hidden; aspect-ratio: 4 / 3; border: 1px solid var(--line); }
+  .cam img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .cam span { position: absolute; left: 10px; top: 10px; font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #fff; background: rgba(11,13,18,.6); padding: 3px 8px; border-radius: 4px; }
+  .banner { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 18px; align-items: center; border-left: 8px solid var(--seg); }
+  .state { font: 600 18px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 10px 16px; border-radius: 8px; background: var(--seg); white-space: nowrap; }
+  .banner.recording, .banner.ending { border-left-color: var(--rec); }
+  .banner.aligning, .banner.to_reset { border-left-color: var(--warn); }
+  .banner.ready { border-left-color: var(--ok); }
+  .banner.ready .state { background: #ecfdf3; color: var(--ok); }
+  .banner.practice { border-left-color: var(--accent); }
+  .banner.stopped .state { color: var(--muted); }
+  button.big.active { box-shadow: inset 0 0 0 2px currentColor; background: var(--accent-soft); color: var(--accent); }
+  button.primary.go { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
+  button.primary.rec { background: var(--rec); opacity: 1; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(22,163,74,.25); } }
+  .banner.recording .state, .banner.ending .state { background: #fff1f0; color: var(--rec); }
+  .banner.recording .state::before { content: "● "; animation: blink 1s steps(2) infinite; }
+  .banner.aligning .state { background: #fff7ed; color: var(--warn); }
+  .banner.practice .state { background: var(--accent-soft); color: var(--accent); }
+  @keyframes blink { 50% { opacity: 0; } }
+  .laser { font: 500 12px var(--mono); letter-spacing: .06em; padding: 5px 10px; border-radius: 6px; background: var(--seg); color: var(--muted); white-space: nowrap; }
+  .laser.on { background: var(--laser); color: #fff; }
+  .msg { grid-column: 1 / -1; font-size: 15px; }
+  .bar { height: 4px; background: var(--seg); border-radius: 2px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--rec); width: 0; transition: width .2s linear; }
+  .bar.total > i { background: var(--accent); }
+  .sub { font: 12px var(--mono); color: var(--muted); margin-top: 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button.big { font: 500 14px var(--sans); padding: 10px 16px; border-radius: 6px; border: 0; background: var(--seg); color: var(--fg); cursor: pointer; transition: background .15s; }
+  button.big:hover:not(:disabled) { background: #e8e8ec; }
+  button.big:disabled { opacity: .35; cursor: not-allowed; }
+  button.primary { background: var(--fg); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #272a33; }
+  button.big.laser-live { background: var(--laser); color: #fff; }
+  button.big.laser-live:hover:not(:disabled) { background: var(--laser); filter: brightness(1.08); }
+  button.danger { background: #fff; color: var(--rec); box-shadow: inset 0 0 0 1px #f3c4c2; }
+  button.danger:hover:not(:disabled) { background: #fff1f0; }
+  kbd { font: 11px var(--mono); padding: 1px 5px; margin-left: 8px; border-radius: 4px; background: rgba(0,0,0,.06); color: inherit; opacity: .75; }
+  button.primary kbd { background: rgba(255,255,255,.16); }
+  .ctab { width: 100%; border-collapse: collapse; font: 13px var(--mono); }
+  .ctab td, .ctab th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+  .ctab td:first-child, .ctab th:first-child { text-align: left; }
+  .ctab th { font-weight: 500; color: var(--muted); }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  label { display: grid; gap: 6px; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  input[type=text] { font: 15px var(--sans); letter-spacing: 0; text-transform: none; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--fg); }
+  input[type=text]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .meter { position: relative; height: 26px; background: var(--seg); border-radius: 6px; overflow: hidden; }
+  .meter > i { position: absolute; top: 3px; bottom: 3px; width: 4px; border-radius: 2px; background: var(--accent); left: 0; transition: left .1s; }
+  .meter > b { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, transparent 0 4px, rgba(0,0,0,.05) 4px 8px); left: 40%; width: 20%; }
+  .gap { font-family: var(--mono); font-size: 14px; }
+  .gap.good { color: var(--ok); } .gap.far { color: var(--warn); }
+  details.card summary { cursor: pointer; font-weight: 500; }
+  ol.steps, ul.steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: #374151; }
+  .eps { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .ep { display: grid; gap: 10px; }
+  .ep video { width: 100%; border-radius: 8px; background: #0b0d12; display: block; }
+  .ep.dropped { opacity: .45; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+  .tile .label { margin: 0 0 4px; }
+  .tile .big { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .tile .n { font: 12px var(--mono); color: var(--muted); }
+  .tile.kept .big { color: var(--ok); }
+  .tile.dropped .big { color: var(--rec); }
+  .flag { font: 500 11px var(--mono); letter-spacing: .04em; padding: 3px 8px; border-radius: 5px; background: var(--seg); color: var(--muted); white-space: nowrap; }
+  .flag.on { background: #fff1f0; color: var(--rec); }
+  .flag.paused { background: var(--accent-soft); color: var(--accent); }
+  .flag.safety { background: #fff7ed; color: var(--warn); }
+  .player { background: #0b0d12; border-radius: 8px; overflow: hidden; }
+  .player video { border-radius: 0; cursor: pointer; }
+  .player:fullscreen { display: flex; flex-direction: column; justify-content: center; }
+  .player:fullscreen video { flex: 1; min-height: 0; object-fit: contain; }
+  .pbar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #0b0d12; color: #fff; }
+  .pbar button { background: none; border: 0; color: #fff; cursor: pointer; padding: 4px; border-radius: 4px; display: grid; place-items: center; }
+  .pbar button:hover { background: rgba(255,255,255,.12); }
+  .pbar svg { width: 16px; height: 16px; fill: currentColor; }
+  .pbar .rate { font: 500 12px var(--mono); min-width: 34px; padding: 3px 6px; background: rgba(255,255,255,.12); }
+  .pbar .rate:hover { background: rgba(255,255,255,.22); }
+  .pbar .time { font: 11px var(--mono); color: rgba(255,255,255,.7); white-space: nowrap; }
+  .pbar input[type=range] { flex: 1; min-width: 40px; accent-color: #fff; height: 4px; cursor: pointer; }
+  .ep .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font: 12px var(--mono); color: var(--muted); }
+  .ep .meta b { color: var(--fg); font-weight: 500; }
+  .seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--seg); border-radius: 8px; }
+  .pill { font: 500 13px var(--sans); padding: 5px 12px; border-radius: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+  .pill[aria-pressed="true"] { background: #fff; color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.04); }
+  .pill.keep[aria-pressed="true"] { color: var(--ok); }
+  .pill.drop[aria-pressed="true"] { color: var(--rec); }
+  .stars button { background: none; border: none; font-size: 17px; cursor: pointer; color: #e2e2e6; padding: 0 1px; }
+  .stars button.on { color: var(--fg); }
+  .error { color: var(--rec); font-weight: 500; }
+  [hidden] { display: none !important; }
+  /* tooltips: hover (or keyboard focus) anything with data-tip */
+  [data-tip] { position: relative; }
+  [data-tip]::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translate(-50%, 4px);
+    width: max-content; max-width: 260px; padding: 8px 10px; border-radius: 6px; background: var(--fg); color: #fff;
+    font: 400 12.5px/1.45 var(--sans); letter-spacing: 0; text-transform: none; text-align: left; white-space: normal;
+    box-shadow: 0 4px 14px rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s; z-index: 20; }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .35s; }
+  [data-tip].tip-left::after { left: 0; transform: translate(0, 4px); }
+  [data-tip].tip-left:hover::after, [data-tip].tip-left:focus-visible::after { transform: translate(0, 0); }
+  [data-tip].tip-right::after { left: auto; right: 0; transform: translate(0, 4px); }
+  [data-tip].tip-right:hover::after, [data-tip].tip-right:focus-visible::after { transform: translate(0, 0); }
+  [data-tip].tip-below::after { bottom: auto; top: calc(100% + 8px); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>LeKitten <small>teleop recorder</small></h1>
+    <span class="muted" id="rig">connecting…</span>
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="record">Record</button>
+      <button role="tab" aria-selected="false" data-tab="review">Review <span id="epcount"></span></button>
+      <button role="tab" aria-selected="false" data-tab="calib">Calibrate</button>
+    </nav>
+  </header>
+
+  <section id="tab-record" class="tabpane" style="display:grid;gap:16px">
+    <div class="checks" id="checks"></div>
+
+    <div class="card banner" id="banner">
+      <span class="state tip-left tip-below" id="state" data-tip="">…</span>
+      <div>
+        <div class="bar tip-below" data-tip="How much of this episode is used up. Episodes end by themselves at 45 s."><i id="epbar"></i></div>
+        <div class="sub" id="eptext"></div>
+      </div>
+      <span class="laser tip-right tip-below" id="laser" data-tip="Is the laser on right now? Red = on. When it's off for a safety reason, the reason is shown here (e.g. the dot would land off the play surface).">LASER OFF</span>
+      <div class="msg" id="msg"></div>
+      <div class="msg error" id="err" hidden></div>
+    </div>
+
+    <div class="cams">
+      <div class="cam"><img id="cam-overhead" alt="Overhead camera, live"><span>overhead camera</span></div>
+      <div class="cam"><img id="cam-wrist" alt="Arm camera, live"><span>arm camera</span></div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-top:-6px">
+      <button class="pill tip-left" id="b-cams" data-tip="Live video frozen? This reconnects both views, and restarts the cameras on the recorder's side too (not during an episode).">↻ Reconnect cameras</button>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <button class="big primary" id="b-start" data-tip="Start recording an episode. Unlocks once you hold the leader roughly in the starting pose and the robot has matched it. The laser turns on by itself.">Start <kbd>S</kbd></button>
+        <button class="big" id="b-end" data-tip="Finish this episode and save it. The dot holds still for a moment, the laser turns off, then the arm goes back to the starting pose.">End episode <kbd>E</kbd></button>
+        <button class="big" id="b-redo" data-tip="Throw away the episode you're recording and try again. Nothing from it is saved. To get rid of an episode that's already saved, mark it Drop in Review.">Redo <kbd>R</kbd></button>
+        <button class="big" id="b-laser" data-tip="Turn the laser on or off (in Free drive and during an episode). Start turns it on by itself. Switching it off during an episode is saved, so the robot learns pauses too."><span id="b-laser-label">Laser on</span> <kbd>Space</kbd></button>
+        <span style="flex:1"></span>
+        <button class="big" id="b-practice" data-tip="Drive the robot without recording: warm up, check the cameras, try things. Nothing is saved.">Free drive <kbd>F</kbd></button>
+        <button class="big" id="b-reset" data-tip="Laser off, and the robot moves slowly to the starting pose. Then hold the leader roughly the same way and press Start.">Go to start</button>
+        <button class="big danger" id="b-stop" data-tip="Done for the day. Saves the episode in progress (if any), turns the laser off and lets go of the robot. This page stays open so you can still review. Every episode is already saved as you go.">Stop for today <kbd>Esc</kbd></button>
+        <button class="big primary" id="b-newsit" hidden data-tip="Connect the robot, cameras and laser again and carry on recording. New episodes add to the same dataset.">Start new sitting</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="fields">
+        <label data-tip="Who is driving. Saved with each episode, which matters later when other people drive remotely." class="tip-left">Driver<input type="text" id="driver" value="Felicia"></label>
+        <label data-tip="Anything that might explain odd episodes later: which cats were there, the lighting, furniture moved. Saved with each episode." class="tip-left">Note for this sitting (cats, light, anything unusual)<input type="text" id="note" placeholder="e.g. both cats, evening, lamp on"></label>
+      </div>
+      <div style="margin-top:12px">
+        <div class="bar total tip-below" data-tip="Kept recording time across all sittings, towards the first 30-minute target. Dropped episodes don't count."><i id="totbar"></i></div>
+        <div class="sub" id="tottext"></div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Lining up</h2>
+        <p class="muted" style="margin:0 0 8px">Before each episode, hold the leader <b>roughly</b> like the robot (every joint within <span id="near">25</span>°). The robot then moves to match you, and Start unlocks once it has caught up.</p>
+        <div>Status: <span class="gap" id="gap">—</span></div>
+      </div>
+      <div class="card">
+        <h2>Starting pose</h2>
+        <p class="muted" style="margin:0 0 10px">Where every episode begins and ends. Hold the leader how you want episodes to start (dot somewhere central, like the middle of the rug), then click.</p>
+        <button class="big" id="b-savereset" data-tip="Saves where the LEADER is now as the starting pose. The robot then moves there.">Use leader's pose as the start</button>
+      </div>
+    </div>
+
+  </section>
+
+  <section id="tab-calib" class="tabpane" hidden style="display:grid;gap:16px">
+    <div class="card">
+      <p class="muted" style="margin:0">Both exercises happen in <b>Free drive</b>: you move the leader, the robot copies it. Laser stays off. You only need to do this once (again if you move the robot or the desk). Mode now: <b id="cal-mode">—</b></p>
+      <div class="row" style="margin-top:10px"><button class="big" id="cal-free">Free drive</button><button class="big" id="cal-home">Go to start</button></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>1 · Range of motion → joint limits</h2>
+        <ol class="steps" style="font-size:14px">
+          <li>Click <b>Start range check</b>.</li>
+          <li>Move each joint slowly to the <b>furthest it should ever go</b>, both ways: base turning left/right, shoulder up/down, elbow, wrist bend, wrist roll. Don't touch the desk; the table guard is still on.</li>
+          <li>Click <b>Save limits</b>. The robot then stays 2° inside what you showed.</li>
+        </ol>
+        <div class="row" style="margin:10px 0">
+          <button class="big primary" id="rom-start">Start range check</button>
+          <button class="big" id="rom-save">Save limits</button>
+          <button class="big" id="rom-cancel">Cancel</button>
+        </div>
+        <table class="ctab" id="rom-table"></table>
+        <button class="pill" id="rom-clear" style="margin-top:8px">Remove saved limits</button>
+      </div>
+      <div class="card">
+        <h2>2 · Illegal poses</h2>
+        <ol class="steps" style="font-size:14px">
+          <li>In Free drive, <b>carefully</b> move the arm to a pose that must never happen: touching the desk, a wire pulled tight, bumping something.</li>
+          <li>Optionally type what's wrong, then click <b>Mark this pose as illegal</b>.</li>
+          <li>Move away. The robot will now refuse to come within <b>15°</b> of that pose (moving away always works). Mark a few to cover a whole problem area.</li>
+        </ol>
+        <div class="row" style="margin:10px 0">
+          <input type="text" id="illegal-note" placeholder="what's wrong (e.g. wrist wire tight)" style="flex:1;min-width:180px">
+          <button class="big primary" id="illegal-mark">Mark this pose as illegal</button>
+        </div>
+        <table class="ctab" id="illegal-table"></table>
+        <button class="pill" id="illegal-clear" style="margin-top:8px">Remove all</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-review" class="tabpane" hidden>
+    <div class="card" style="display:grid;gap:14px">
+    <div class="row" style="justify-content:space-between">
+      <span class="muted" style="font-size:13px">Keep / drop decides what goes into training. Stars are optional.</span>
+      <span class="seg" id="lfilter" role="group" aria-label="Show">
+        <button class="pill" data-f="all" data-tip="Every episode.">All</button>
+        <button class="pill" data-f="on" data-tip="Episodes where you never switched the laser off (it stayed on from Start to the end).">Laser always on</button>
+        <button class="pill tip-right" data-f="off" data-tip="Episodes where you switched the laser off at least once (Space or the laser button).">You switched it off</button>
+      </span>
+    </div>
+    <div class="tiles" id="revsum"></div>
+    </div>
+    <div class="eps" id="eps" style="margin-top:14px"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let S = null, checksAt = 0, lastSaved = null, reviewDirty = true;
+const post = (url, body) => fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+const cmd = (action, extra = {}) => post("/api/cmd", {action, ...extra});
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+// tabs
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
+  document.querySelectorAll(".tabpane").forEach(p => p.hidden = p.id !== "tab-" + b.dataset.tab);
+  if (b.dataset.tab === "review") loadEpisodes();
+});
+
+// buttons
+$("b-start").onclick = () => cmd("start");
+$("b-end").onclick = () => cmd("end");
+$("b-redo").onclick = () => cmd("redo");
+$("b-laser").onclick = () => cmd("laser_toggle");
+$("b-reset").onclick = () => cmd("to_reset");
+$("b-practice").onclick = () => cmd("practice");
+$("b-savereset").onclick = () => cmd("save_reset_pose");
+const STATE_TIPS = {
+  idle: "Holding still. The follower ignores the leader.",
+  practice: "Free drive: the robot copies the leader, nothing is recorded.",
+  to_reset: "The robot is moving slowly to the starting pose. Laser off.",
+  aligning: "Waiting for you: move the leader to match the follower, then press Start.",
+  recording: "Recording: every movement and laser on/off is being saved.",
+  ending: "Episode finishing: the dot holds still briefly, then the laser turns off and it saves.",
+  stopped: "The robot is released (laser off, arms let go). Review still works. 'Start new sitting' connects it again.",
+};
+$("b-stop").onclick = () => { if (confirm("Stop for today? Everything recorded so far is saved. The page stays open for review.")) cmd("stop"); };
+$("b-newsit").onclick = async () => {
+  $("b-newsit").disabled = true; $("b-newsit").textContent = "Connecting…";
+  try {
+    const r = await (await fetch("/api/new_sitting", {method: "POST"})).json();
+    if (!r.ok && r.error) alert("Couldn't connect the robot: " + r.error + "\nCheck the arms' power and USB, then try again.");
+  } catch (e) { alert("Couldn't reach the recorder."); }
+  $("b-newsit").textContent = "Start new sitting"; $("b-newsit").disabled = false;
+  connectCams(); checksAt = 0;
+};
+let metaTimer;
+["driver", "note"].forEach(id => $(id).addEventListener("input", () => {
+  clearTimeout(metaTimer);
+  metaTimer = setTimeout(() => post("/api/meta", {driver: $("driver").value, note: $("note").value}), 400);
+}));
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || !S) return;
+  const k = e.key.toLowerCase();
+  if (k === "s") cmd("start");
+  else if (k === "e") cmd("end");
+  else if (k === "r") cmd("redo");
+  else if (k === "l" || k === " ") { e.preventDefault(); cmd("laser_toggle"); }
+  else if (k === "f") cmd("practice");
+  else if (k === "escape" && S.state !== "stopped") $("b-stop").click();
+});
+
+// live cameras
+// Live cameras. If the recorder restarts, the video connections drop; reconnect them.
+function connectCams() {
+  for (const c of ["overhead", "wrist"]) $("cam-" + c).src = `/stream/${c}?t=${Date.now()}`;
+}
+for (const c of ["overhead", "wrist"]) $("cam-" + c).onerror = () => setTimeout(connectCams, 1500);
+connectCams();
+$("b-cams").onclick = async () => {
+  const b = $("b-cams"); b.disabled = true; b.textContent = "Reconnecting…";
+  connectCams();                                        // the page's own video connections
+  try {
+    const r = await (await fetch("/api/cameras/restart", {method: "POST"})).json();
+    if (!r.ok && r.error) alert(r.error);
+  } catch (e) {}
+  setTimeout(() => { connectCams(); checksAt = 0; b.disabled = false; b.textContent = "↻ Reconnect cameras"; }, 1500);
+};
+let wasDown = false;
+let prevState = null;
+
+async function loadChecks() {
+  try {
+    const list = await (await fetch("/api/checks")).json();
+    $("checks").innerHTML = "";
+    for (const c of list) {
+      const el = document.createElement("span");
+      el.className = "chip " + (c.ok ? "ok" : "bad");
+      el.classList.add("tip-left", "tip-below");
+      el.dataset.tip = c.ok ? "Checked when the page opened: this part is connected and working."
+                            : "This part isn't working. Fix it and reload the page; the recorder can't record properly without it.";
+      el.textContent = `${c.part}: ${c.detail}`;
+      $("checks").append(el);
+    }
+  } catch (e) {}
+}
+
+let metaLoaded = false;
+let bootId = null;
+function render(s) {
+  // The recorder restarted (new code or settings): reload, so the buttons match it.
+  if (bootId && s.boot && s.boot !== bootId) { location.reload(); return; }
+  bootId = bootId || s.boot;
+  S = s;
+  if (!metaLoaded) { metaLoaded = true; $("driver").value = s.meta.driver; $("note").value = s.meta.note; }
+  $("rig").textContent = `${s.rig} · input: ${s.input} · ${s.fps} frames/s`;
+  const isReady = s.state === "aligning" && s.ready;
+  $("banner").className = "card banner " + s.state + (isReady ? " ready" : "");
+  $("state").textContent = isReady ? "ready · press start" :
+    ({practice: "free drive", to_reset: "going to start", aligning: "lining up", idle: "waiting", ending: "saving", stopped: "stopped"})[s.state] || s.state;
+  $("state").dataset.tip = STATE_TIPS[s.state] || "";
+  $("msg").textContent = s.message;
+  $("err").hidden = !s.error; $("err").textContent = s.error ? "Error: " + s.error : "";
+  if (s.table_blocked && !s.error) { $("msg").textContent = `Safety: the robot stopped before it hits ${s.guard_reason || "something"}${s.guard_reason === "laser wire" ? " (it would pull the wire tight)" : ""}. Move the leader back a little.`; }
+  if (s.pose_blocked != null && !s.error) { $("msg").textContent = `Stopped: too close to illegal pose ${s.pose_blocked + 1}. Move the leader back the way you came.`; }
+  $("laser").className = "laser" + (s.laser_on ? " on" : "");
+  $("laser").textContent = s.laser_on ? "LASER ON" : (s.laser_reason && !["off", "not needed"].includes(s.laser_reason) ? "LASER OFF · " + s.laser_reason : "LASER OFF");
+  const rec = s.state === "recording" || s.state === "ending";
+  $("epbar").style.width = rec ? Math.min(100, 100 * s.episode_t / s.episode_s) + "%" : "0";
+  $("eptext").textContent = rec ? `episode ${s.next_episode + 1} · ${fmt(s.episode_t)} / ${fmt(s.episode_s)}`
+                                 : (s.next_episode != null ? `next: episode ${s.next_episode + 1}` : "");
+  const t = s.totals, goal = 30 * 60;
+  $("totbar").style.width = Math.min(100, 100 * t.kept_seconds / goal) + "%";
+  $("tottext").textContent = `Today ${fmt(s.sitting_seconds)} · all time ${fmt(t.kept_seconds)} kept of the 30:00 first target (50:00 max) · ${t.episodes} episodes, ${t.dropped} dropped`;
+  $("epcount").textContent = t.episodes ? `(${t.episodes})` : "";
+  $("near").textContent = s.align_near;
+  const g = $("gap");
+  const ready = isReady;
+  if (s.state === "aligning") {
+    const j = (n) => n.replace(".pos", "").replace("_", " ");
+    g.textContent = ready ? "ready ✓ press Start"
+      : s.following ? "the robot is matching you… hold still"
+      : `move the leader's ${j(s.near_joint)} ${Math.round(s.near_deg - s.align_near)}° closer to the robot's pose`;
+    g.className = "gap " + (ready ? "good" : "far");
+  } else { g.textContent = "—"; g.className = "gap"; }
+  // which buttons make sense now
+  $("b-start").disabled = !ready;
+  $("b-start").classList.toggle("go", ready);
+  $("b-start").classList.toggle("rec", rec);
+  $("b-start").firstChild.textContent = rec ? "● Recording " : "Start ";
+  $("b-practice").classList.toggle("active", s.state === "practice");
+  $("b-reset").classList.toggle("active", s.state === "to_reset" || s.state === "aligning");
+  $("b-end").disabled = s.state !== "recording";
+  $("b-redo").disabled = !rec;
+  const canLaser = s.state === "practice" || s.state === "recording";
+  $("b-laser").disabled = !canLaser;
+  $("b-laser-label").textContent = s.laser_wanted ? "Turn laser off" : "Turn laser on";
+  $("b-laser").classList.toggle("laser-live", !!s.laser_wanted);
+  $("b-reset").disabled = !["idle", "practice", "aligning", "to_reset", "stopped"].includes(s.state) || !s.reset_pose_set || s.state === "stopped";
+  $("b-practice").disabled = !["idle", "aligning"].includes(s.state);
+  $("b-savereset").disabled = !["idle", "practice", "aligning"].includes(s.state);
+  const stopped = s.state === "stopped";
+  $("b-stop").hidden = stopped;
+  $("b-newsit").hidden = !stopped;
+  if (s.connecting) { $("b-newsit").disabled = true; $("b-newsit").textContent = "Connecting…"; }
+  if (prevState === "stopped" && !stopped) { connectCams(); checksAt = 0; }   // new sitting: fresh video
+  prevState = s.state;
+  if (s.last_saved && (!lastSaved || s.last_saved.episode !== lastSaved.episode)) { lastSaved = s.last_saved; reviewDirty = true; }
+}
+
+
+// --- Calibrate tab ---
+$("cal-free").onclick = () => cmd("practice");
+$("cal-home").onclick = () => cmd("to_reset");
+$("rom-start").onclick = () => cmd("rom_start");
+$("rom-save").onclick = () => cmd("rom_save");
+$("rom-cancel").onclick = () => cmd("rom_cancel");
+$("rom-clear").onclick = () => { if (confirm("Remove the saved joint limits?")) cmd("rom_clear"); };
+$("illegal-mark").onclick = () => { cmd("illegal_mark", {note: $("illegal-note").value}); $("illegal-note").value = ""; };
+$("illegal-clear").onclick = () => { if (confirm("Remove ALL illegal poses?")) cmd("illegal_clear"); };
+$("illegal-table").onclick = (ev) => {
+  const b = ev.target.closest("button[data-del]");
+  if (b && confirm(`Remove illegal pose ${+b.dataset.del + 1}?`)) cmd("illegal_delete", {index: +b.dataset.del});
+};
+const JNAME = {"shoulder_pan.pos": "base turn", "shoulder_lift.pos": "shoulder", "elbow_flex.pos": "elbow",
+               "wrist_flex.pos": "wrist bend", "wrist_roll.pos": "wrist roll"};
+function renderCalib(s) {
+  const c = s.calib; if (!c) return;
+  $("cal-mode").textContent = $("state").textContent;
+  const free = s.state === "practice";
+  $("cal-free").disabled = !["idle", "aligning"].includes(s.state);
+  $("cal-free").classList.toggle("active", free);
+  $("rom-start").disabled = c.rom_active;
+  $("rom-save").disabled = !c.rom_active; $("rom-cancel").disabled = !c.rom_active;
+  $("rom-clear").hidden = !Object.keys(c.limits).length;
+  let rows = "<tr><th>joint</th><th>shown now</th><th>saved limits</th></tr>";
+  for (const j of Object.keys(JNAME)) {
+    const r = c.rom[j], l = c.limits[j];
+    rows += `<tr><td>${JNAME[j]}</td><td>${r ? `${r[0]}° … ${r[1]}°` : "—"}</td><td>${l ? `${l[0]}° … ${l[1]}°` : "none"}</td></tr>`;
+  }
+  $("rom-table").innerHTML = rows;
+  $("illegal-mark").disabled = !free;
+  $("illegal-clear").hidden = !c.illegal.length;
+  const short = (o) => Object.keys(JNAME).map(j => Math.round(o[j])).join(" / ");
+  $("illegal-table").innerHTML = c.illegal.length
+    ? `<tr><th>#</th><th>what's wrong</th><th>${Object.values(JNAME).join(" / ")}</th><th></th></tr>` +
+      c.illegal.map((b, i) => `<tr${s.pose_blocked === i ? ' style="color:var(--rec)"' : ""}><td>${i + 1}</td><td>${esc(b.note) || "—"}${b.any_pan ? " <span class='muted'>(any base angle)</span>" : ""}</td><td>${short(b.joints)}</td>` +
+        `<td><button class="pill" data-del="${i}" aria-label="Remove illegal pose ${i + 1}">remove</button></td></tr>`).join("")
+    : "<tr><td class='muted'>None yet.</td></tr>";
+}
+
+async function poll() {
+  try {
+    render(await (await fetch("/api/state")).json());
+    if (!$("tab-calib").hidden) renderCalib(S);
+    if (wasDown) { wasDown = false; connectCams(); checksAt = 0; }   // the recorder is back: reconnect video
+  } catch (e) { wasDown = true; $("msg").textContent = "Lost connection to the recorder. Is it still running?"; }
+  if (S && (!checksAt || (Date.now() - checksAt > 5000 && S.state !== "recording"))) { checksAt = Date.now(); loadChecks(); }
+  if (reviewDirty && !$("tab-review").hidden) loadEpisodes();
+  setTimeout(poll, 200);
+}
+
+async function loadEpisodes() {
+  reviewDirty = false;
+  const eps = await (await fetch("/api/episodes")).json();
+  const box = $("eps"); box.innerHTML = "";
+  const shown = eps.filter(e => lfilter === "all" || (lfilter === "on" ? e.driver_offs === 0 : e.driver_offs > 0));
+  document.querySelectorAll("#lfilter button").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.f === lfilter);
+    const n = eps.filter(e => b.dataset.f === "all" || (b.dataset.f === "on" ? e.driver_offs === 0 : e.driver_offs > 0)).length;
+    b.textContent = b.textContent.replace(/ \(\d+\)$/, "") + ` (${n})`;
+  });
+  const sum = (list) => [fmt(list.reduce((a, e) => a + e.seconds, 0)), list.length];
+  const tile = (cls, label, list, tip) => { const [t, n] = sum(list);
+    return `<div class="tile ${cls}" data-tip="${tip}"><div class="label">${label}</div><div class="big">${t}</div><div class="n">${n} episode${n === 1 ? "" : "s"}</div></div>`; };
+  $("revsum").innerHTML =
+    tile("kept", "Kept", shown.filter(e => e.kept === true), "Marked Keep: this is what goes into training.") +
+    tile("dropped", "Dropped", shown.filter(e => e.kept === false), "Marked Drop: left out of training (still on disk).") +
+    tile("", "Not reviewed yet", shown.filter(e => e.kept == null), "Not marked yet. Watch them and pick Keep or Drop.") +
+    tile("", "Total", shown, "Everything recorded" + (lfilter === "all" ? "." : " that matches the filter above."));
+  if (!shown.length) box.innerHTML = `<p class="muted">No episodes here yet.</p>`;
+  for (const e of shown) {
+    const card = document.createElement("div");
+    card.className = "card ep" + (e.kept === false ? " dropped" : "");
+    card.innerHTML = `
+      <div class="player">
+        <video src="/review/${e.preview}" muted playsinline preload="metadata"></video>
+        <div class="pbar">
+          <button class="pp" aria-label="Play"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></button>
+          <input type="range" class="seek" min="0" max="1000" value="0" aria-label="Position">
+          <span class="time">0:00</span>
+          <button class="rate" data-tip="Playback speed: click to switch 1× → 2× → 4×" aria-label="Playback speed">2×</button>
+          <button class="fs" aria-label="Full screen"><svg viewBox="0 0 16 16"><path d="M2 2h5v2H4v3H2zm12 0v5h-2V4H9V2zM2 14V9h2v3h3v2zm12 0H9v-2h3V9h2z"/></svg></button>
+        </div>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <b>Episode ${e.episode + 1}</b>
+        <span class="seg">
+          <button class="pill keep" data-tip="Good example: use it for training." aria-pressed="${e.kept === true}">Keep</button>
+          <button class="pill drop tip-right" data-tip="Leave it out of training (the robot did something you don't want copied). It stays on disk; you can change your mind." aria-pressed="${e.kept === false}">Drop</button>
+        </span>
+      </div>
+      <div class="stars tip-left" data-tip="Optional: star the really good ones. Might be used later to weight the best play more." aria-label="rating">${[1,2,3,4,5].map(n => `<button data-n="${n}" class="${(e.stars||0) >= n ? "on" : ""}" aria-label="${n} stars">★</button>`).join("")}</div>
+      <div class="row" style="gap:6px">${flags(e)}</div>
+      <div class="meta"><span><b>${e.seconds}s</b></span><span>laser on <b>${Math.round(e.laser_on * 100)}%</b></span>
+        <span>${esc(e.driver)} · ${esc(e.input)}</span><span>${esc(e.recorded_at)}</span></div>
+      ${e.note ? `<div class="muted" style="font-size:13px">${esc(e.note)}</div>` : ""}`;
+    const save = async (changes) => { await post(`/api/episodes/${e.episode}`, changes); loadEpisodes(); };
+    card.querySelector(".keep").onclick = () => save({kept: e.kept === true ? null : true});
+    card.querySelector(".drop").onclick = () => save({kept: e.kept === false ? null : false});
+    card.querySelectorAll(".stars button").forEach(b => b.onclick = () => save({stars: e.stars === +b.dataset.n ? null : +b.dataset.n}));
+    wirePlayer(card.querySelector(".player"));
+    box.append(card);
+  }
+}
+
+// laser flags on each review card
+let lfilter = "all";
+try { lfilter = localStorage.getItem("lekitten.lfilter") || "all"; } catch {}
+document.querySelectorAll("#lfilter button").forEach(b => b.onclick = () => {
+  lfilter = b.dataset.f;
+  try { localStorage.setItem("lekitten.lfilter", lfilter); } catch {}
+  loadEpisodes();
+});
+function flags(e) {
+  if (e.driver_offs == null)
+    return `<span class="flag tip-left" data-tip="Recorded before the recorder tracked laser switch-offs.">laser: not tracked</span>`;
+  let out = e.driver_offs === 0
+    ? `<span class="flag on tip-left" data-tip="You never switched the laser off in this episode.">● laser always on</span>`
+    : `<span class="flag paused tip-left" data-tip="You switched the laser off ${e.driver_offs}× (Space or the laser button).">○ you switched it off ×${e.driver_offs}</span>`;
+  if (e.safety_off_s > 0)
+    out += `<span class="flag safety" data-tip="A safety rule kept the laser off for ${e.safety_off_s}s while you wanted it on (e.g. the dot would have left the play area).">safety off ${e.safety_off_s}s</span>`;
+  return out;
+}
+
+// review video player: play, seek, time, speed (per video), full screen
+const RATES = [1, 2, 4];
+let lastRate = 2;   // new videos start at the speed you picked last
+try { lastRate = +localStorage.getItem("lekitten.rate") || 2; } catch {}
+const PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 16 16"><path d="M3.5 2.5h3v11h-3zm6 0h3v11h-3z"/></svg>';
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+function wirePlayer(box) {
+  const v = box.querySelector("video"), pp = box.querySelector(".pp"), seek = box.querySelector(".seek"),
+        time = box.querySelector(".time"), rb = box.querySelector(".rate");
+  const setRate = r => { v.defaultPlaybackRate = v.playbackRate = r; rb.textContent = r + "×"; };
+  setRate(lastRate);
+  const toggle = () => v.paused ? v.play() : v.pause();
+  pp.onclick = toggle; v.onclick = toggle;
+  v.onplay = () => { pp.innerHTML = PAUSE; pp.setAttribute("aria-label", "Pause"); };
+  v.onpause = () => { pp.innerHTML = PLAY; pp.setAttribute("aria-label", "Play"); };
+  const tick = () => { if (v.duration) { seek.value = 1000 * v.currentTime / v.duration; time.textContent = `${mmss(v.currentTime)} / ${mmss(v.duration)}`; } };
+  v.ontimeupdate = tick; v.onloadedmetadata = tick;
+  seek.oninput = () => { if (v.duration) v.currentTime = seek.value / 1000 * v.duration; };
+  rb.onclick = () => {
+    const r = RATES[(RATES.indexOf(v.playbackRate) + 1) % RATES.length];
+    setRate(r); lastRate = r;
+    try { localStorage.setItem("lekitten.rate", r); } catch {}
+  };
+  box.querySelector(".fs").onclick = () =>
+    document.fullscreenElement ? document.exitFullscreen() : (box.requestFullscreen ? box.requestFullscreen() : v.webkitEnterFullscreen?.());
+}
+
+poll();
+if (location.hash === "#review") document.querySelector('[data-tab="review"]').click();
+if (location.hash === "#calib") document.querySelector('[data-tab="calib"]').click();
+</script>
+</body>
+</html>
