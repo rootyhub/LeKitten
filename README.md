@@ -2,7 +2,7 @@
 
 Teaching a small robot arm to play laser pointer with my two cats, and learning how robot training works along the way.
 
-> **Status: simulation only.** Everything here runs in a physics simulator. The real arm (an [SO-101](https://github.com/TheRobotStudio/SO-ARM100)) hasn't been used yet; that's the next stage.
+> **Status: recording real demonstrations.** The simulation stage is done (below). The real arm (an [SO-101](https://github.com/TheRobotStudio/SO-ARM100)) is set up on a shelf in my living room with the laser, two cameras and a leader arm, and I'm recording real play sessions by hand to train on ([how](#the-real-arm-recording-by-hand)).
 
 ![Teacher (hand-written rules) and student (trained policy) leading a fake cat around my scanned living room](docs/images/teacher_vs_student.gif)
 
@@ -133,6 +133,24 @@ Then fill in the `living_room` entry in `config.yaml` (arm spots, camera, rug, c
 
 Scans have gaps the simulator sees through (black in videos). For nicer videos only, render with a key-colour background and fill the gaps from the surrounding scan; see `lekitten/tools/fill_video_holes.py`. Training and evaluation never use this.
 
+## The real arm: recording by hand
+
+The sim taught me the loop; now I'm doing it for real. I move a second SO-101 (the **leader arm**) by hand, the real arm (the **follower**) copies it, and a web page records each play session as a LeRobot dataset: two camera views (one overhead, one on the arm) plus every joint angle, 25 times a second.
+
+```bash
+python -m lekitten.teleop          # opens the recorder at http://localhost:8765
+```
+
+What the recorder does:
+
+- **Start, End, Redo, Free drive, Go to start**, with a big label showing the current mode. Space turns the laser on and off. A **Review** tab lets me watch, rate and drop episodes.
+- **Lining up:** hold the leader roughly in the start pose and the follower comes to match it, instead of me having to line the leader up exactly.
+- **Doesn't hit the furniture:** the shelf, window and camera clip around the arm are measured from photos and checked against the arm's 3D model before every move. Because the real arm sags a centimetre or two below where it's told to go, the recorder also watches where the arm *really* is and eases it back up. Moves that back away from an obstacle are always allowed, so the arm never gets stuck.
+- **Camera brightness:** adjusts the cameras to the room's light between episodes, and reconnects them with one button if they freeze.
+- **Laser hardware:** the laser sits on the gripper's jaw, so the jaw is locked shut in the motor's own memory. A USB relay switches the laser.
+
+Recordings stay on my computer (and a private backup); they aren't in this repo.
+
 ## What's in the repo
 
 | Folder / file | What it is |
@@ -144,7 +162,11 @@ Scans have gaps the simulator sees through (black in videos). For nicer videos o
 | `lekitten/safety.py` | The safety rules (and `tests/` tries to break them) |
 | `lekitten/aim.py`, `kinematics.py` | Works out the arm angles that put the dot on a given spot |
 | `backends/sim/` | The simulated arm, cameras, laser and fake cat |
-| `backends/real/` | The real arm, USB relay laser and webcam (written, only tested without hardware) |
+| `backends/real/` | The real arm, USB relay laser and webcam |
+| `lekitten/teleop/` | The recorder for real demonstrations (web page, leader/follower, cameras) |
+| `lekitten/workspace.py` | Keeps the real arm away from the shelf, window and camera clip |
+| `lekitten/table_guard.py` | The same idea for the simulated desk |
+| `hardware/` | 3D-printable parts (overhead camera clip) |
 | `sim/scenes/sample_room.xml` | The public sample room |
 | `config.yaml` | Every position and setting, used by both sim and real |
 | `docs/real-robot.md` | The plan for moving to the real arm |
@@ -152,9 +174,10 @@ Scans have gaps the simulator sees through (black in videos). For nicer videos o
 
 ## Next
 
-- Run it on the real SO-101 ([plan](docs/real-robot.md)): calibrate, check that the real arm matches the sim, correct for the fisheye camera lens.
+- Keep recording real demonstrations, then train the student on them and let the real arm play by itself.
+- A 3D-printed laser head to replace the gripper (laser, relay and arm camera in one housing).
 - Train a cat detector on real footage, so the real arm can see the cats.
-- Record real demonstrations by hand with the SO-101 leader arm and train on those.
+- Correct for the fisheye camera lens.
 - Give the student a better view of the cat (the 15-pixel problem) and see if it stops getting too close.
 
 ## Credits
