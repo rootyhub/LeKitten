@@ -32,3 +32,6 @@ MUJOCO_LOG.TXT
 
 # Built tools (tools/build_uvc_util.sh)
 tools/bin/
+
+# Hugging Face upload progress (backup of private data)
+.cache/
